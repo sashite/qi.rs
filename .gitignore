@@ -1,0 +1,7 @@
+# Build output.
+/target
+
+# Lock file: not committed for a library crate — downstream binaries pin their
+# own versions. Remove this line if you prefer to commit it (the modern Cargo
+# recommendation also accepts committing it for libraries).
+Cargo.lock

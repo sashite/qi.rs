@@ -1,0 +1,75 @@
+[package]
+name = "sashite-qi"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+description = "Qi: an immutable, format-agnostic position model for two-player board games (chess, shogi, xiangqi, and beyond)."
+repository = "https://github.com/sashite/qi.rs"
+homepage = "https://sashite.dev/game-protocol/"
+documentation = "https://docs.rs/sashite-qi"
+license = "Apache-2.0"
+readme = "README.md"
+keywords = ["board-game", "chess", "shogi", "position", "sashite"]
+categories = ["game-development", "data-structures", "no-std"]
+# Tooling files that carry no value inside the published crate tarball.
+exclude = [".github/", "clippy.toml", "deny.toml", "rust-toolchain.toml"]
+
+[package.metadata.docs.rs]
+# Document the crate with its optional features enabled so the serde items
+# appear in the rendered output.
+all-features = true
+
+[dependencies]
+# No required runtime dependencies: Qi is no_std (over `alloc`) and self-contained.
+# `serde` is optional and off by default; the `derive`/`alloc` features let it
+# (de)serialize the generic position structurally while staying no_std.
+serde = { version = "1", optional = true, default-features = false, features = [
+    "alloc",
+    "derive",
+] }
+
+[features]
+# Opt-in structural (de)serialization of `Qi<P, S>` (requires `P`/`S` to be
+# (de)serializable).
+serde = ["dep:serde"]
+
+[dev-dependencies]
+# Exercises the serde implementations (only used with the `serde` feature).
+serde_test = "1"
+# Realistic round-trip tests for the position over a concrete format.
+serde_json = "1"
+# Micro-benchmarks (bench target only). Drop the heavy default features
+# (plotting, rayon) but keep cargo_bench_support, which `cargo bench` requires.
+criterion = { version = "0.5", default-features = false, features = [
+    "cargo_bench_support",
+] }
+
+[[bench]]
+name = "transform"
+harness = false
+
+# Single source of truth for lints, applied to ALL targets (lib, tests,
+# benches, examples). CI runs with -D warnings, so every warning is an error.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+# Legitimate noise from dev-deps (criterion may pull duplicate transitive
+# versions); the runtime graph stays empty regardless.
+multiple_crate_versions = "allow"
+# Every primary type lives in a private module named after it; the modules are
+# an implementation detail and the types are re-exported flat at the crate root.
+module_name_repetitions = "allow"
+
+# Affects only this crate's own release builds (benches/examples). Profile
+# settings of a dependency are ignored by downstream consumers.
+[profile.release]
+lto = true
+codegen-units = 1

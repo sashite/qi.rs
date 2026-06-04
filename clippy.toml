@@ -1,0 +1,4 @@
+# Acronyms written as prose in doc comments. The trailing ".." keeps clippy's
+# built-in allowlist (ASCII, UTF-8, GitHub, ...) so we only extend, never
+# replace it.
+doc-valid-idents = ["FEEN", "EPIN", "SIN", "QPI", "API", ".."]

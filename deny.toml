@@ -1,0 +1,34 @@
+# cargo-deny configuration — supply-chain, license, and source checks.
+# Run with `cargo deny --all-features check`.
+
+[advisories]
+version = 2
+# With schema v2, security and unmaintained/unsound advisories are denied by
+# default. Yanked crates are denied too; nothing is currently ignored.
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+# cargo-deny checks the ENTIRE dependency graph, dev-dependencies included.
+# The runtime graph is empty by default; with the `serde` feature it is `serde`
+# / `serde_core` / `serde_derive` and the proc-macro crates the derive pulls
+# (`syn`, `proc-macro2`, `quote`, `unicode-ident`). None of this ships in the
+# published crate, but the check still has to allow it. The dev tooling
+# (`criterion`, `serde_test` and their transitive crates) likewise. This is the
+# minimal set covering the `--all-features` graph.
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+confidence-threshold = 0.8
+
+[bans]
+# Duplicate versions are only warnings: the dev-dependency graph (criterion, …)
+# legitimately pulls overlapping versions. Wildcard version requirements are
+# denied.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+# Only the public crates.io registry is allowed as a crate source.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
