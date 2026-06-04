@@ -36,7 +36,8 @@ and no loss of type information.
 ```rust
 use sashite_qi::{Player, Qi};
 
-// An empty 8×8 board. "C" / "c" are style identifiers (here: Chess for each side).
+// An empty 8×8 board. "C"/"c" are arbitrary style identifiers, one per side
+// (the type is generic over the style, so any value works).
 let position = Qi::new(&[8, 8], "C", "c")?
     .board_diff([(4, Some("K")), (60, Some("k"))])? // kings
     .board_diff([(0, Some("R")), (63, Some("r"))])? // rooks in the corners
