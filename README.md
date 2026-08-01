@@ -63,7 +63,7 @@ Or add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-sashite-qi = "0.1"
+sashite-qi = "0.2"
 ```
 
 `sashite-qi` is `no_std` (it links only `core` and `alloc`), forbids `unsafe`,
@@ -83,7 +83,7 @@ and has **no required dependencies**. The minimum supported Rust version is
 
 ```toml
 [dependencies]
-sashite-qi = { version = "0.1", features = ["serde"] }
+sashite-qi = { version = "0.2", features = ["serde"] }
 ```
 
 ## Usage

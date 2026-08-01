@@ -4,6 +4,33 @@ All notable changes to this crate are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 crate adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] — 2026-08-01
+
+Documentation only: no code changed between 0.2.0 and this release, and the
+library is byte-for-byte identical. It exists so that the corrected install
+line actually reaches crates.io, since the README travels inside the published
+tarball and 0.2.0's copy is what a reader still sees there.
+
+### Fixed
+
+- **Both install snippets still pinned `sashite-qi = "0.1"`** after the 0.2.0
+  release — the plain one and the `features = ["serde"]` variant. Those lines
+  are precisely what a reader copies off the crates.io page, and they would have
+  resolved them to the version *without* the bounded-decode fix, where a hostile
+  `serde` payload cost hundreds of megabytes before being rejected. Both now
+  read `"0.2"`, which covers every 0.2.x. The second one was found by unpacking
+  the built `.crate` and reading the README back out of it, which is the only
+  check that sees what crates.io will actually serve.
+
+- **The CI's MSRV job never checked the MSRV.** It installed 1.81 through
+  `dtolnay/rust-toolchain@1.81.0`, which sets the toolchain with `rustup
+  default` — the *lowest* precedence rustup has. `rust-toolchain.toml`, which
+  pins `stable`, outranks it, so `cargo build` compiled with stable and the job
+  went green whatever the crate did at 1.81. It now removes the toolchain file
+  first, the way the sibling crates' MSRV jobs already did. The crate does build
+  cleanly at 1.81 — verified directly — so the job was blind rather than
+  covering anything up.
+
 ## [0.2.0] — 2026-07-31
 
 A reliability review of the whole crate. Two real defects, each pinned by a
@@ -115,5 +142,6 @@ The crate's promises were stronger than the code delivered; they now match.
   and style types, `no_std` over `alloc`, with no required dependencies and
   optional `serde` support.
 
+[0.2.1]: https://github.com/sashite/qi.rs/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/sashite/qi.rs/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sashite/qi.rs/releases/tag/v0.1.0
