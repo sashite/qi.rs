@@ -1,7 +1,8 @@
-# Build output.
-/target
+# Rust build artifacts.
+/target/
 
-# Lock file: not committed for a library crate — downstream binaries pin their
-# own versions. Remove this line if you prefer to commit it (the modern Cargo
-# recommendation also accepts committing it for libraries).
-Cargo.lock
+# Cargo.lock: committed on purpose so CI builds are reproducible (it pins the
+# dev-dependency graph). A library's Cargo.lock is ignored by downstream
+# consumers, so tracking it affects only this repository. To follow the older
+# convention of not tracking it for libraries, uncomment the next line.
+# /Cargo.lock
