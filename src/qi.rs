@@ -116,6 +116,15 @@ impl<P, S> Qi<P, S> {
             if index >= total {
                 return Err(Error::IndexOutOfRange);
             }
+            // Both operands come from the board itself rather than from the
+            // caller, which is what keeps the counter exact: `board_pieces`
+            // starts at zero on an empty board and every step below moves it by
+            // exactly the change this one square makes to the occupied count.
+            // Repeating an index in one call is therefore harmless — the second
+            // change sees what the first wrote. The addition cannot overflow
+            // because the counter never passes the number of squares, and the
+            // subtraction cannot underflow because a square that was occupied
+            // means the counter was at least one.
             let was_occupied = self.board[index].is_some();
             let now_occupied = square.is_some();
             self.board[index] = square;
@@ -222,6 +231,13 @@ impl<P, S> Qi<P, S> {
     }
 
     /// Checks that the total piece count does not exceed the square count.
+    ///
+    /// This is the one place the cardinality bound is enforced, and passing it
+    /// is what lets [`piece_count`](Qi::piece_count) add the two counters
+    /// plainly: after every transformation their sum is at most the number of
+    /// squares. The sum here is saturating rather than plain because it runs
+    /// *before* that is known — a hand diff may have taken its running total
+    /// arbitrarily high, and a total too large to add is over the cap either way.
     fn check_cardinality(&self) -> Result<(), Error> {
         if self.board_pieces.saturating_add(self.hand_pieces) > self.board.len() {
             return Err(Error::TooManyPieces);
@@ -236,10 +252,16 @@ impl<P: Ord, S> Qi<P, S> {
     /// Each change is `(piece, delta)`: a positive delta adds copies, a negative
     /// delta removes them, zero is a no-op.
     ///
+    /// The changes are applied in order and the cardinality check runs once, at
+    /// the end, so a diff may exceed the board's capacity part-way through and
+    /// come back under it — only where it lands has to fit.
+    ///
     /// # Errors
     ///
     /// Returns [`Error::HandUnderflow`] when removing more copies than are held,
-    /// or [`Error::TooManyPieces`] if the result would exceed the board.
+    /// or [`Error::TooManyPieces`] if the result would exceed the board — or if
+    /// the running total grows past what a `usize` can count, which no board can
+    /// hold either.
     pub fn first_hand_diff(
         mut self,
         changes: impl IntoIterator<Item = (P, i32)>,
@@ -251,12 +273,15 @@ impl<P: Ord, S> Qi<P, S> {
 
     /// Returns a position with the Second Player Hand adjusted.
     ///
-    /// See [`first_hand_diff`](Qi::first_hand_diff) for the change format.
+    /// See [`first_hand_diff`](Qi::first_hand_diff) for the change format and
+    /// the order in which changes are applied.
     ///
     /// # Errors
     ///
     /// Returns [`Error::HandUnderflow`] when removing more copies than are held,
-    /// or [`Error::TooManyPieces`] if the result would exceed the board.
+    /// or [`Error::TooManyPieces`] if the result would exceed the board — or if
+    /// the running total grows past what a `usize` can count, which no board can
+    /// hold either.
     pub fn second_hand_diff(
         mut self,
         changes: impl IntoIterator<Item = (P, i32)>,
@@ -280,6 +305,21 @@ impl<P: Ord, S> Qi<P, S> {
 }
 
 /// Applies a sequence of hand deltas to one hand, updating the running total.
+///
+/// `hand_pieces` counts *both* hands, so it must stay exactly equal to their
+/// summed contents after every single change, not merely at the end of the call:
+/// the cardinality check runs once, at the end, and every step in between reads
+/// the running total back. Both directions are therefore checked rather than
+/// saturated. A saturating total would stop matching the hands it counts as soon
+/// as it hit the ceiling, and since the ceiling is `usize::MAX` — reachable on a
+/// 32-bit target after three `i32` deltas — a later removal would then subtract
+/// the drifted total past zero.
+///
+/// Every error path here reaches the caller through `?` on a `Qi` taken by
+/// value, so a half-applied hand is dropped with the position and is never
+/// observable. That protects the *caller*, not the arithmetic: an overflow still
+/// has to be refused rather than wrapped, because a wrap panics in debug builds
+/// and silently corrupts the count in release ones.
 fn apply_hand_diff<P: Ord>(
     hand: &mut BTreeMap<P, usize>,
     hand_pieces: &mut usize,
@@ -290,9 +330,18 @@ fn apply_hand_diff<P: Ord>(
             Ordering::Equal => {} // no-op
             Ordering::Greater => {
                 let added = magnitude(delta);
+                // A total this large describes more pieces than any `usize` can
+                // count, let alone any board can hold, so the cardinality error
+                // the end-of-call check would raise is the honest answer —
+                // raised at the step that proves it rather than after the count
+                // has already stopped being true.
+                let total = hand_pieces.checked_add(added).ok_or(Error::TooManyPieces)?;
+                // One slot is a single summand of that total, so a total that
+                // fits also bounds the slot; checking it states that rather than
+                // relying on it.
                 let slot = hand.entry(piece).or_insert(0);
-                *slot = slot.saturating_add(added);
-                *hand_pieces = hand_pieces.saturating_add(added);
+                *slot = slot.checked_add(added).ok_or(Error::TooManyPieces)?;
+                *hand_pieces = total;
             }
             Ordering::Less => {
                 let removed = magnitude(delta);
@@ -302,13 +351,20 @@ fn apply_hand_diff<P: Ord>(
                         if removed > current {
                             return Err(Error::HandUnderflow);
                         }
+                        // `removed <= current` and `current` is one summand of
+                        // the total, so this subtraction has room. It is checked
+                        // anyway: the whole point of the branch above is that a
+                        // total which stopped tracking its hands turns a sound
+                        // step into a panic, and this is where that panic landed.
                         let remaining = current - removed;
+                        *hand_pieces = hand_pieces
+                            .checked_sub(removed)
+                            .ok_or(Error::HandUnderflow)?;
                         if remaining == 0 {
                             entry.remove();
                         } else {
                             *entry.get_mut() = remaining;
                         }
-                        *hand_pieces -= removed;
                     }
                     Entry::Vacant(_) => return Err(Error::HandUnderflow),
                 }

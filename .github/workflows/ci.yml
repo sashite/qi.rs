@@ -78,3 +78,16 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --all-features check
+
+  test32:
+    name: Test (32-bit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+      - name: Install the 32-bit C runtime
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - run: cargo test --all-features --target i686-unknown-linux-gnu

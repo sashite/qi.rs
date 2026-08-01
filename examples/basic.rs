@@ -23,7 +23,7 @@ fn main() -> Result<(), sashite_qi::Error> {
 
     println!("Initial position ({} to move):", side(start.turn()));
     print_board(&start);
-    println!("pieces on board: {}\n", start.piece_count());
+    println!("pieces on board: {}\n", start.board_piece_count());
 
     // The first player captures the queen on square 59 with the rook: vacate the
     // source (0), overwrite the destination (59), pocket the captured piece in

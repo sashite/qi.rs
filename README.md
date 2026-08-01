@@ -93,9 +93,11 @@ sashite-qi = { version = "0.1", features = ["serde"] }
 ```rust
 use sashite_qi::Qi;
 
-let _2d = Qi::new(&[8, 8], "C", "c")?;     // 8×8
-let _1d = Qi::new(&[8], "G", "g")?;        // 1D
-let _3d = Qi::new(&[5, 5, 5], "R", "r")?;  // 3D
+// `new` takes no piece, so a board that is never given one needs its piece type
+// annotated — see the note under "Generic over pieces and styles" below.
+let _2d: Qi<&str, &str> = Qi::new(&[8, 8], "C", "c")?;     // 8×8
+let _1d: Qi<&str, &str> = Qi::new(&[8], "G", "g")?;        // 1D
+let _3d: Qi<&str, &str> = Qi::new(&[5, 5, 5], "R", "r")?;  // 3D
 # Ok::<(), sashite_qi::Error>(())
 ```
 
@@ -235,7 +237,14 @@ Square `(rank = 1, file = 2)` → index `1 × 3 + 2 = 5`.
 
 The total number of pieces — board squares plus both hands — must never exceed the
 number of squares. For a board of *n* squares and *p* pieces: **0 ≤ p ≤ n**. This
-invariant is checked on every transformation.
+invariant is checked on every transformation. Because a hand entry always holds at
+least one piece, it bounds the hands as well: the two together keep at most one
+entry per square.
+
+A hand diff applies its changes in order and is checked where it lands, so a diff
+may pass the board's capacity part-way through and come back under it. What it may
+not do is take the running total past what a `usize` can count; that is reported
+as `TooManyPieces`, since no board could hold such a count either.
 
 ```rust
 use sashite_qi::{Error, Qi};
@@ -261,7 +270,7 @@ All fallible operations return [`Error`]:
 | `TooManySquares`    | The product of the dimensions exceeds `MAX_SQUARE_COUNT`     |
 | `IndexOutOfRange`   | A `board_diff` index is not a square on the board            |
 | `HandUnderflow`     | Removing more copies of a piece than are held                |
-| `TooManyPieces`     | The piece count would exceed the square count               |
+| `TooManyPieces`     | The piece count would exceed the square count, or a hand diff's running total would exceed `usize` |
 
 Construction validates the shape in order: dimension count, then each dimension
 size, then the total square count.
@@ -294,14 +303,34 @@ One ergonomic note: because `new` does not take a piece argument, the piece type
 annotate it (`let position: Qi<&str, &str> = Qi::new(&[8, 8], "C", "c")?;`). In
 normal use the first `board_diff` fixes `P`.
 
+### What the bounds do not cover
+
+That generality has a cost worth stating plainly. The limits above bound how
+**many** pieces and styles a position stores; they say nothing about how **large**
+any one of them is. `P` and `S` are your types, and a `Qi<String, String>` will
+hold a forty-megabyte style string as readily as a one-character one — the
+position's own storage stays capped while the values behind it do not.
+
+So a position built, or deserialized, from an untrusted source is bounded exactly
+as far as its `P` and `S` are. Where that matters, pick a piece and style type
+that is bounded in itself — an enum, a fixed-width identifier, an interning
+handle — or validate the values before they reach a `Qi`.
+
+The board allocation is bounded in the same qualified way: it is
+`MAX_SQUARE_COUNT × size_of::<Option<P>>()` — about 127 KiB where an `Option<P>`
+is two bytes wide, just under a megabyte where it is sixteen — plus whatever each
+`P` owns behind it.
+
 ## Design
 
 - **Immutable, move-based.** Transformations consume the position and return a new
   one, giving value semantics with zero-copy moves. Clone for a snapshot. A `Qi`
   is safe to use as a map key, cache entry, or history record.
 - **Bounded by construction.** Dimensions, dimension sizes, total squares, and the
-  piece count are all bounded and checked, so a `Qi` is safe to build from
-  untrusted input with no extra sanitization.
+  piece count are all bounded and checked, so a shape and a piece count read from
+  untrusted input need no sanitization of their own. The bounds cover how *many*
+  pieces and styles a position stores, not how *large* any one of them is — see
+  [What the bounds do not cover](#what-the-bounds-do-not-cover).
 - **Performance-oriented internals.** The board is a flat `Vec` for O(1) indexed
   access; hands are `piece → count` maps; piece totals are maintained
   incrementally, so a diff costs O(changes), not O(board size).
